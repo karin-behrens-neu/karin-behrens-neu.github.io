@@ -118,6 +118,25 @@
     /* Instrumente (Maße und Geometrie im Skript unten) */
     .instrument { position: relative; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
     .spielt * { user-select: none; -webkit-user-select: none; }
+
+    /* Alle drei Instrumente zusammen im ganzen Fenster */
+    .gross, .zu { position: absolute; z-index: 2; top: 0.4rem; right: 0.4rem; width: 2.75rem; height: 2.75rem; border: 0; padding: 0.7rem; border-radius: 50%; background: none; color: var(--text); cursor: pointer; }
+    .gross svg, .zu svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .gross:hover, .zu { background: var(--grund); }
+    .buehne { width: 100%; max-width: none; height: 100vh; height: 100dvh; max-height: none; margin: 0; border: 0; padding: 0; overflow: hidden; background: var(--grund); color: var(--text); touch-action: none; }
+    .buehne[open] { display: grid; grid-template: repeat(3, minmax(0, 1fr)) / minmax(0, 1fr); }
+    .buehne .instrument { order: 0; height: auto; touch-action: none; }
+    .buehne .gross, .buehne p { display: none; }
+    html:has(.buehne[open]) { overflow: hidden; }
+    @media (orientation: landscape) {
+      .buehne[open] { grid-template: minmax(0, 1.15fr) minmax(0, 1fr) / repeat(2, minmax(0, 1fr)); }
+      .buehne .knopfbrett { grid-area: 1 / 1; }
+      .buehne .pfeifen { grid-area: 1 / 2; }
+      .buehne .klaviatur { grid-area: 2 / 1 / 3 / 3; }
+    }
+    @media (orientation: landscape) and (min-height: 40rem) and (hover: hover) {
+      .buehne p { display: block; position: absolute; z-index: 1; top: 1.1rem; left: 1.25rem; font-size: 0.9375rem; pointer-events: none; }
+    }
     :where(.instrument button) { position: absolute; border: 0; padding: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
     .text h3 + .stuecke { margin-top: 0.75rem; padding-top: 0.85rem; border-top: 1px solid var(--sanft); }
     .stuecke { font-size: 0.9375rem; line-height: 1.5; columns: 2; column-gap: 2rem; max-width: 36rem; }
@@ -461,6 +480,11 @@
     </div>
   </main>
 
+  <dialog class="buehne" aria-label="Alle drei Instrumente zusammen spielen">
+    <p>Auf der Computertastatur: Buchstaben für das Akkordeon, Zahlen für die Orgel</p>
+    <button class="zu" type="button" aria-label="Schließen" title="Schließen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+  </dialog>
+
   <footer>
     <section id="impressum">
       <h2>Impressum</h2>
@@ -478,7 +502,7 @@
     // Die Klänge sind Aufnahmen und liegen in klaenge.js.
     const NAMEN = ['C', 'Cis', 'D', 'Dis', 'E', 'F', 'Fis', 'G', 'Gis', 'A', 'B', 'H'];
     const dunkel = ton => /is|B/.test(NAMEN[ton % 12]);
-    const [klaviatur, brett, pfeifen] = ['.klaviatur', '.knopfbrett', '.pfeifen'].map(s => document.querySelector(s));
+    const [klaviatur, brett, pfeifen, buehne] = ['.klaviatur', '.knopfbrett', '.pfeifen', '.buehne'].map(s => document.querySelector(s));
 
     function taste(feld, ton, klasse, x, y, b, h) {
       const t = document.createElement('button');
@@ -486,7 +510,7 @@
       t.className = klasse;
       t.dataset.ton = ton;
       t.setAttribute('aria-label', 'Ton ' + NAMEN[ton % 12]);
-      t.tabIndex = feld.querySelector('button') ? -1 : 0;
+      t.tabIndex = feld.querySelector('[data-ton]') ? -1 : 0;
       t.style.cssText = `left:${x}px;top:${y}px;width:${b}px;height:${h}px`;
       feld.append(t);
       return t;
@@ -495,11 +519,11 @@
     // Klavier: weiße Taste 23,5 mm breit, schwarze 13,7 mm, dazwischen 1 mm Fuge. Die schwarzen Tasten sitzen
     // wie beim Original leicht versetzt. Die Länge ist so verkürzt, wie man sie von der Klavierbank aus sieht.
     function zeichneKlavier(B, H) {
-      const n = Math.max(10, Math.ceil(B * 115 / 23.5 / (H * 0.72)));
-      const w = B / n, mm = w / 23.5, lang = 115 * mm, oben = (H - lang) / 2;
+      const n = Math.max(10, Math.min(Math.ceil(B * 115 / 23.5 / (H * (buehne.open ? 1 : 0.72))), Math.floor(B / 36)));
+      const w = B / n, mm = w / 23.5, lang = Math.min(115 * mm, H), oben = (H - lang) / 2;
       const versatz = { 1: -2.3, 3: 2.3, 6: -3.4, 8: 0, 10: 3.4 };
       klaviatur.style.setProperty('--rund', 1.8 * mm + 'px');
-      for (let ton = 60, i = 0; i < n; ton++) {
+      for (let ton = n < 14 ? 60 : n < 20 ? 53 : 48, i = 0; i < n; ton++) {
         if (dunkel(ton)) taste(klaviatur, ton, 'schwarz', i * w + (versatz[ton % 12] - 6.85) * mm, oben, 13.7 * mm, lang * 0.63);
         else taste(klaviatur, ton, 'weiss', i++ * w + mm / 2, oben, w - mm, lang);
       }
@@ -546,7 +570,7 @@
     const messen = new ResizeObserver(alle => {
       for (const { target: feld, contentRect: { width: B, height: H } } of alle) {
         if (!B || !H) continue;
-        feld.replaceChildren();
+        feld.querySelectorAll('[data-ton]').forEach(t => t.remove());
         ({ klaviatur: zeichneKlavier, knopfbrett: zeichneAkkordeon, pfeifen: zeichneOrgel })[feld.classList[1]](B, H);
       }
     });
@@ -654,11 +678,11 @@
     for (const feld of [klaviatur, brett, pfeifen]) {
       messen.observe(feld);
       feld.addEventListener('pointerdown', e => {
-        const t = e.target.closest('button');
+        const t = e.target.closest('[data-ton]');
         if (!t || e.button) return;
         t.releasePointerCapture?.(e.pointerId);
         const los = () => { wartet.delete(e.pointerId); spielt.add(e.pointerId); an(t, e.pointerId); };
-        if (e.pointerType !== 'touch') return los();
+        if (e.pointerType !== 'touch' || buehne.open) return los();
         wartet.set(e.pointerId, { uhr: setTimeout(los, 60), y: e.clientY });
         t.addEventListener('pointerup', () => {
           if (!wartet.has(e.pointerId)) return;
@@ -671,24 +695,26 @@
         if (Math.abs(e.clientY - wartet.get(e.pointerId)?.y) > 3) verwerfen(e);
       });
       // Gedrückt über die Töne gleiten
-      feld.addEventListener('pointerover', e => { const t = e.target.closest('button'); if (t && spielt.has(e.pointerId)) an(t, e.pointerId); });
-      feld.addEventListener('pointerout', e => { const t = e.target.closest('button'); if (t && spielt.has(e.pointerId) && !t.contains(e.relatedTarget)) aus(t); });
+      feld.addEventListener('pointerover', e => { const t = e.target.closest('[data-ton]'); if (t && spielt.has(e.pointerId)) an(t, e.pointerId); });
+      feld.addEventListener('pointerout', e => { const t = e.target.closest('[data-ton]'); if (t && spielt.has(e.pointerId) && !t.contains(e.relatedTarget)) aus(t); });
       feld.addEventListener('contextmenu', e => e.preventDefault());
       // Solange ein Finger spielt und kurz danach lässt sich auf der Seite kein Text markieren.
       // Sonst wählen Handys beim Halten oder schnellen Tippen den Text neben dem Instrument aus.
-      feld.addEventListener('touchstart', () => {
+      feld.addEventListener('touchstart', e => {
+        if (!e.target.closest('[data-ton]')) return;
         clearTimeout(sperre);
         getSelection().removeAllRanges();
         document.documentElement.classList.add('spielt');
       }, { passive: true });
       for (const ende of ['touchend', 'touchcancel']) feld.addEventListener(ende, e => {
-        if (e.cancelable) e.preventDefault();
+        if (e.cancelable && !e.target.closest('.gross')) e.preventDefault();
         if (!e.touches.length) sperre = setTimeout(() => document.documentElement.classList.remove('spielt'), 800);
       });
       // Tastatur: Pfeile links und rechts wechseln den Ton, Leertaste oder Enter spielt
       feld.addEventListener('keydown', e => {
+        if (!e.target.dataset.ton) return;
         const neu = { ArrowRight: e.target.nextElementSibling, ArrowLeft: e.target.previousElementSibling }[e.key];
-        if (neu?.matches('button')) { e.preventDefault(); aus(e.target); neu.focus(); }
+        if (neu?.matches('[data-ton]')) { e.preventDefault(); aus(e.target); neu.focus(); }
         if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); an(e.target); }
       });
       feld.addEventListener('keyup', e => aus(e.target));
@@ -696,6 +722,45 @@
     addEventListener('pointerup', e => setTimeout(loslassen, spielt.has(e.pointerId) && e.pointerType === 'touch' ? 90 : 0, e));
     addEventListener('pointercancel', loslassen);
     addEventListener('blur', alleAus);
+
+    // Große Ansicht: Die drei Instrumente ziehen in den Dialog um und beim Schließen wieder zurück.
+    const felder = [klaviatur, brett, pfeifen];
+    if (buehne.showModal) for (const feld of felder) {
+      const auf = document.createElement('button');
+      auf.type = 'button';
+      auf.className = 'gross';
+      auf.title = 'Alle drei Instrumente groß spielen';
+      auf.setAttribute('aria-label', auf.title);
+      auf.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>';
+      feld.prepend(auf);
+      auf.addEventListener('click', () => {
+        alleAus();
+        const plaetze = felder.map(f => { const platz = f.cloneNode(false); f.replaceWith(platz); return platz; });
+        buehne.append(pfeifen, brett, klaviatur);
+        buehne.showModal();
+        buehne.addEventListener('close', () => {
+          alleAus();
+          plaetze.forEach((platz, i) => platz.replaceWith(felder[i]));
+          auf.focus({ preventScroll: true });
+        }, { once: true });
+      });
+    }
+    buehne.querySelector('.zu').addEventListener('click', () => buehne.close());
+
+    // Computertastatur in der großen Ansicht. Die drei Buchstabenreihen liegen wie die Knopfreihen 1 bis 3
+    // beim C-Griff, die Ziffern spielen auf der Orgel die C-Dur-Tonleiter.
+    const GRIFFE = new Map();
+    ['ZXCVBNM', 'ASDFGHJKL', 'QWERTYUIOP'].forEach((reihe, r) => [...reihe].forEach((b, i) => GRIFFE.set('Key' + b, [brett, 60 + 3 * (i - r) + r])));
+    [48, 50, 52, 53, 55, 57, 59, 60, 62, 64].forEach((ton, i) => GRIFFE.set('Digit' + (i + 1) % 10, [pfeifen, ton]));
+    const griff = e => {
+      const [feld, ton] = GRIFFE.get(e.code) ?? [];
+      return feld?.querySelector(`[data-ton="${ton}"]`);
+    };
+    buehne.addEventListener('keydown', e => {
+      const t = griff(e);
+      if (t && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) an(t);
+    });
+    buehne.addEventListener('keyup', e => { const t = griff(e); if (t) aus(t); });
   </script>
 </body>
 </html>
