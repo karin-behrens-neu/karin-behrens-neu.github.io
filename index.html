@@ -116,7 +116,8 @@
     #karin p + p { margin-top: 0.9em; }
 
     /* Instrumente (Maße und Geometrie im Skript unten) */
-    .instrument { position: relative; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+    .instrument { position: relative; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    .spielt * { user-select: none; -webkit-user-select: none; }
     :where(.instrument button) { position: absolute; border: 0; padding: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
     .text h3 + .stuecke { margin-top: 0.75rem; padding-top: 0.85rem; border-top: 1px solid var(--sanft); }
     .stuecke { font-size: 0.9375rem; line-height: 1.5; columns: 2; column-gap: 2rem; max-width: 36rem; }
@@ -505,15 +506,16 @@
     }
 
     // Knopfakkordeon im selben Maßstab: Knopf 15 mm, Abstand 19 mm, fünf Reihen im Abstand von 16 mm.
-    // In der Reihe liegen kleine Terzen, in der Diagonale Halbtöne.
+    // C-Griff: Die äußere Reihe (unten) hat C, Dis, Fis und A. Nach innen geht es schräg in Halbtönen weiter,
+    // die Reihen 4 und 5 wiederholen die Reihen 1 und 2.
     function zeichneAkkordeon(B, H) {
       const mm = Math.max(H / 150, 34 / 15), d = 15 * mm, p = 19 * mm, reihe = 16 * mm;
       const n = Math.ceil(B / p) + 1, oben = (H - 4 * reihe - d) / 2;
       for (let r = 0; r < 5; r++) {
         for (let s = 0; s < n; s++) {
-          const ton = 55 + 3 * (s - Math.floor(r / 2)) + r;
+          const ton = 54 + 3 * (s - Math.floor(r / 2)) + r;
           const x = (B - (n - 1) * p) / 2 + (s - 0.25 + (r % 2) / 2) * p;
-          if (x > -d && x < B) taste(brett, ton, 'knopf' + (dunkel(ton) ? ' dunkel' : ''), x, oben + r * reihe, d, d);
+          if (x > -d && x < B) taste(brett, ton, 'knopf' + (dunkel(ton) ? ' dunkel' : ''), x, oben + (4 - r) * reihe, d, d);
         }
       }
     }
@@ -648,6 +650,7 @@
     // Jeder Finger spielt für sich. Beim Tippen vergehen 60 ms bis zum Ton,
     // damit beim Scrollen über die Instrumente nichts erklingt.
     const spielt = new Set(), wartet = new Map();
+    let sperre;
     for (const feld of [klaviatur, brett, pfeifen]) {
       messen.observe(feld);
       feld.addEventListener('pointerdown', e => {
@@ -671,6 +674,17 @@
       feld.addEventListener('pointerover', e => { const t = e.target.closest('button'); if (t && spielt.has(e.pointerId)) an(t, e.pointerId); });
       feld.addEventListener('pointerout', e => { const t = e.target.closest('button'); if (t && spielt.has(e.pointerId) && !t.contains(e.relatedTarget)) aus(t); });
       feld.addEventListener('contextmenu', e => e.preventDefault());
+      // Solange ein Finger spielt und kurz danach lässt sich auf der Seite kein Text markieren.
+      // Sonst wählen Handys beim Halten oder schnellen Tippen den Text neben dem Instrument aus.
+      feld.addEventListener('touchstart', () => {
+        clearTimeout(sperre);
+        getSelection().removeAllRanges();
+        document.documentElement.classList.add('spielt');
+      }, { passive: true });
+      for (const ende of ['touchend', 'touchcancel']) feld.addEventListener(ende, e => {
+        if (e.cancelable) e.preventDefault();
+        if (!e.touches.length) sperre = setTimeout(() => document.documentElement.classList.remove('spielt'), 800);
+      });
       // Tastatur: Pfeile links und rechts wechseln den Ton, Leertaste oder Enter spielt
       feld.addEventListener('keydown', e => {
         const neu = { ArrowRight: e.target.nextElementSibling, ArrowLeft: e.target.previousElementSibling }[e.key];
